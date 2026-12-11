@@ -1,0 +1,15 @@
+# Sensitive configuration, tokens, password hashes, and runtime state
+config.json
+**/config.json
+state.json
+**/state.json
+*.db
+*.db-wal
+*.db-shm
+*.bak*
+
+# Python & OS generated files
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
