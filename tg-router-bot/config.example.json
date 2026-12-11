@@ -1,0 +1,12 @@
+{
+  "bot_token": "YOUR_TELEGRAM_BOT_TOKEN",
+  "allowed_chat_ids": [123456789],
+  "lan_iface": "br-lan",
+  "timezone_offset_minutes": 210,
+  "poll_interval": 2.0,
+  "connect_dhcp_wait": 4.0,
+  "wifi_disconnect_grace": 6.0,
+  "wired_disconnect_grace": 30.0,
+  "notify_on_startup": true,
+  "oui_path": "/usr/share/arp-scan/ieee-oui.txt"
+}
