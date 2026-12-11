@@ -65,7 +65,7 @@
   - فعال‌سازی خودکار `net.netfilter.nf_conntrack_acct=1` و خواندن دوره‌ای `/proc/net/nf_conntrack` هر ۴ ثانیه (بدون کپی بسته‌ها در Userspace).
   - نگاشت دقیق دلتای بایت‌های ارسالی (`tx_bytes`) و دریافتی (`rx_bytes`) به دامنه‌های استخراج‌شده از SNI/HTTP/DNS و Reverse PTR.
 - **مسدودکننده هوشمند دامنه با پشتیبانی Wildcard (`BlockManager` + `DNSFilterProxy`):**
-  - تعریف قوانین سراسری (`all`) یا اختصاصی برای یک MAC خاص با الگوهایی مثل `*.porn.*`، `*casino*` یا `tiktok.com`.
+  - تعریف قوانین سراسری (`all`) یا اختصاصی برای یک MAC خاص با الگوهایی مثل `*.prn.*`، `*casino*` یا `tiktok.com`.
   - اجرای **پروکسی DNS داخلی (UDP و TCP روی IPv4 و IPv6 پورت `5355`)** با ریدایرکت `nftables` (`dstnat -5`): دامنه‌های مسدودشده پاسخ `NXDOMAIN` می‌گیرند و سایر درخواست‌ها مستقیم به DNS سرویس Passwall2 (پیش‌فرض `127.0.0.1:2004`) یا `dnsmasq` (`53`) هدایت می‌شوند.
   - **مقابله با دور زدن فیلتر (Anti-Bypass):** مسدودسازی خودکار پورت DoT (`853`) و آی‌پی‌ها/دامنه‌های معروف DoH و iCloud Private Relay (`1.1.1.1`، `8.8.8.8`، `9.9.9.9`، `mask.icloud.com` و...) برای دستگاه‌های دارای قانون فعال.
   - **قطع فوری جریان‌های باز (Active Flow Killer):** رزولوشن آی‌پی دامنه‌های مسدودشده (با مستثنی‌سازی رِنج‌های CDN مشترک مثل Cloudflare، Fastly و Google برای جلوگیری از اختلال سایر سایت‌ها)، افزودن به ست‌های `nftables` (`inet lan_blocker`) و تزریق فریم خام `TCP RST/ACK` برای قطع آنی نشست‌های HTTP/HTTPS.
@@ -335,7 +335,7 @@ Implemented in [lan-traffic-web/app.py](lan-traffic-web/app.py) and [lan-traffic
 - **Per-Device & Per-Site Byte Accounting (`FlowByteTracker`):**
   - Enables `net.netfilter.nf_conntrack_acct=1` and polls `/proc/net/nf_conntrack` every ~4s, attributing upload/download (`tx_bytes`/`rx_bytes`) deltas to hosts mapped from SNI/HTTP/DNS answers and PTR fallback.
 - **Wildcard Domain Blocker & Anti-Bypass (`BlockManager` + `DNSFilterProxy`):**
-  - Global (`all`) or per-device MAC wildcard patterns (`*.porn.*`, `*casino*`, `tiktok.com`).
+  - Global (`all`) or per-device MAC wildcard patterns (`*.prn.*`, `*casino*`, `tiktok.com`).
   - Dual-stack IPv4/IPv6 UDP+TCP DNS sinkhole proxy on port `5355` (via `nftables` `inet lan_blocker` `dstnat -5` redirect) returning `NXDOMAIN` for blocked domains while forwarding allowed queries upstream (Passwall2 `127.0.0.1:2004` or `53`).
   - Blocks DoT (`853`) and known DoH / Apple iCloud Private Relay endpoints (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`, `mask.icloud.com`, etc.) for targeted MACs.
   - Resolves non-shared-CDN target IPs (safely skipping Cloudflare/Fastly/Google shared CDN ranges) into `nftables` timeout sets and injects raw Ethernet/IPv4 TCP `RST/ACK` frames on active HTTP/HTTPS matches.
