@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
+    } catch (_) {}
+  </script>
+  <title>پنل مدیریت و پایش شبکه | OpenWrt</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="boot-screen" class="boot-screen" role="status" aria-live="polite">
+    <div class="boot-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>در حال بارگذاری پنل مدیریت OpenWrt...</p>
+    </div>
+  </div>
+
+  <!-- Login View -->
+  <section id="login-view" class="login-view" hidden aria-labelledby="login-heading">
+    <div class="login-toolbar">
+      <button type="button" id="login-theme-toggle" class="btn-secondary theme-toggle-btn" aria-label="تغییر پوسته روشن و تاریک">
+        <span class="theme-icon-sun" aria-hidden="true">☀️</span>
+        <span class="theme-icon-moon" aria-hidden="true">🌙</span>
+        <span class="theme-label-light">حالت روشن</span>
+        <span class="theme-label-dark">حالت تاریک</span>
+      </button>
+    </div>
+
+    <section class="login-card" aria-labelledby="login-heading">
+      <div class="login-brand">
+        <div class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h1 id="login-heading">پنل مدیریت شبکه OpenWrt</h1>
+          <p class="subtitle">برای مشاهده گزارش سایت‌ها، کنترل سرعت و مدیریت دستگاه‌ها وارد شوید</p>
+        </div>
+      </div>
+
+      <form id="login-form" action="/api/login" method="POST" aria-labelledby="login-heading" class="login-form" novalidate>
+        <div class="field">
+          <label for="login-username">نام کاربری <span aria-hidden="true">*</span></label>
+          <input
+            type="text"
+            id="login-username"
+            name="username"
+            required
+            autocomplete="username"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="next"
+            dir="ltr"
+            data-error="login-username-error"
+            placeholder="نام کاربری مدیر"
+          >
+          <span id="login-username-error" class="field-error" aria-live="polite"></span>
+        </div>
+
+        <div class="field">
+          <label for="login-password">رمز عبور <span aria-hidden="true">*</span></label>
+          <div class="password-wrap">
+            <input
+              type="password"
+              id="login-password"
+              name="password"
+              required
+              autocomplete="current-password"
+              enterkeyhint="done"
+              dir="ltr"
+              data-error="login-password-error"
+              placeholder="••••••••"
+            >
+            <button
+              type="button"
+              id="toggle-password-btn"
+              class="btn-icon"
+              aria-pressed="false"
+              aria-label="نمایش رمز عبور"
+            >نمایش</button>
+          </div>
+          <span id="login-password-error" class="field-error" aria-live="polite"></span>
+        </div>
+
+        <button type="submit" id="login-submit-btn" class="btn-primary login-submit">ورود به پنل مدیریت</button>
+      </form>
+
+      <div id="login-status" class="status-feedback" role="status" aria-live="polite"></div>
+
+      <p class="login-foot muted-text">
+        دسترسی محلی روتر · <span class="ltr-token" dir="ltr">192.168.10.1</span>
+      </p>
+    </section>
+  </section>
+
+  <!-- Authenticated App Shell -->
+  <div id="app-shell" class="app-shell" hidden>
+    <aside class="sidebar" aria-label="ستون ناوبری">
+      <div class="sidebar-brand">
+        <div class="brand-badge small" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+          </svg>
+        </div>
+        <div class="sidebar-brand-text">
+          <strong class="brand-name">پایشگر شبکه</strong>
+          <span class="muted-text ltr-token" dir="ltr">OpenWrt · 192.168.10.1</span>
+        </div>
+      </div>
+
+      <nav class="side-nav" aria-label="بخش‌های پنل مدیریت">
+        <button type="button" class="nav-tab" data-nav="dashboard" aria-current="page">
+          <span class="nav-icon" aria-hidden="true">🏠</span>
+          <span class="nav-label">داشبورد</span>
+        </button>
+        <button type="button" class="nav-tab" data-nav="devices">
+          <span class="nav-icon" aria-hidden="true">📱</span>
+          <span class="nav-label">دستگاه‌ها و سرعت</span>
+          <span id="nav-devices-badge" class="nav-pill">0</span>
+        </button>
+        <button type="button" class="nav-tab" data-nav="history">
+          <span class="nav-icon" aria-hidden="true">🌐</span>
+          <span class="nav-label">تاریخچه سایت‌ها</span>
+          <span id="nav-history-badge" class="nav-pill">0</span>
+        </button>
+        <button type="button" class="nav-tab" data-nav="blocker">
+          <span class="nav-icon" aria-hidden="true">🛡️</span>
+          <span class="nav-label">مسدودکننده سایت</span>
+          <span id="nav-blocker-badge" class="nav-pill">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <span class="user-avatar" aria-hidden="true">A</span>
+          <div class="user-meta">
+            <strong id="auth-user-name" class="ltr-token" dir="ltr">admin</strong>
+            <span class="muted-text">مدیر سیستم</span>
+          </div>
+        </div>
+        <div class="sidebar-footer-actions">
+          <button type="button" id="theme-toggle" class="btn-secondary btn-small theme-toggle-btn" aria-label="تغییر پوسته روشن و تاریک">
+            <span class="theme-icon-sun" aria-hidden="true">☀️</span>
+            <span class="theme-icon-moon" aria-hidden="true">🌙</span>
+            <span class="theme-label-light">روشن</span>
+            <span class="theme-label-dark">تاریک</span>
+          </button>
+          <button type="button" id="logout-btn" class="btn-danger btn-small">خروج</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-shell">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="brand-block">
+            <h1 id="view-title">داشبورد وضعیت شبکه</h1>
+            <p id="view-subtitle" class="subtitle">نمای کلی ترافیک، دستگاه‌های فعال، مسدودسازی‌ها و پربازدیدترین سایت‌ها</p>
+          </div>
+          <div class="topbar-actions">
+            <span id="capture-badge" class="status-pill" aria-live="polite">در حال اتصال...</span>
+            <span id="blocker-badge" class="status-pill">سپر دامنه غیرفعال</span>
+            <span id="shaper-badge" class="status-pill">سرعت عادی</span>
+            <label class="toggle-chip">
+              <input type="checkbox" id="auto-refresh" checked>
+              <span>به‌روزرسانی خودکار</span>
+            </label>
+            <button type="button" id="mobile-theme-toggle" class="btn-secondary btn-small mobile-only theme-toggle-btn" aria-label="تغییر پوسته روشن و تاریک">
+              <span class="theme-icon-sun" aria-hidden="true">☀️</span>
+              <span class="theme-icon-moon" aria-hidden="true">🌙</span>
+            </button>
+            <button type="button" id="mobile-logout-btn" class="btn-danger btn-small mobile-only">خروج</button>
+          </div>
+        </div>
+
+        <nav class="mobile-nav" aria-label="منوی سریع موبایل">
+          <button type="button" class="nav-tab" data-nav="dashboard" aria-current="page">
+            <span aria-hidden="true">🏠</span>
+            <span>داشبورد</span>
+          </button>
+          <button type="button" class="nav-tab" data-nav="devices">
+            <span aria-hidden="true">📱</span>
+            <span>دستگاه‌ها</span>
+          </button>
+          <button type="button" class="nav-tab" data-nav="history">
+            <span aria-hidden="true">🌐</span>
+            <span>تاریخچه</span>
+          </button>
+          <button type="button" class="nav-tab" data-nav="blocker">
+            <span aria-hidden="true">🛡️</span>
+            <span>مسدودکننده</span>
+          </button>
+        </nav>
+      </header>
+
+      <main class="container">
+        <!-- TAB 1: DASHBOARD (DEFAULT FIRST PAGE) -->
+        <section class="view-section" data-view="dashboard" aria-label="داشبورد اصلی">
+          <section class="summary-grid" aria-label="شاخص‌های کلیدی شبکه">
+            <button type="button" class="stat-card kpi-card kpi-accent" data-jump="devices">
+              <span class="kpi-top">
+                <span class="stat-label">دستگاه‌های آنلاین / کل</span>
+                <span class="kpi-icon" aria-hidden="true">📱</span>
+              </span>
+              <span id="stat-devices" class="stat-value">0</span>
+              <span id="dash-devices-sub" class="kpi-sub">مشاهده و کنترل دستگاه‌ها ←</span>
+            </button>
+
+            <button type="button" class="stat-card kpi-card kpi-ok" data-jump="history">
+              <span class="kpi-top">
+                <span class="stat-label">سایت‌های یکتا / کل بازدید</span>
+                <span class="kpi-icon" aria-hidden="true">🌐</span>
+              </span>
+              <span id="stat-sites" class="stat-value">0</span>
+              <span id="dash-sites-sub" class="kpi-sub">مشاهده تاریخچه کامل ←</span>
+            </button>
+
+            <button type="button" class="stat-card kpi-card kpi-warn" data-jump="devices">
+              <span class="kpi-top">
+                <span class="stat-label">کنترل سرعت و دسترسی</span>
+                <span class="kpi-icon" aria-hidden="true">⚡</span>
+              </span>
+              <span id="stat-policies" class="stat-value">0 دستگاه</span>
+              <span id="dash-policies-sub" class="kpi-sub">تنظیم محدودیت یا قطع اینترنت ←</span>
+            </button>
+
+            <button type="button" class="stat-card kpi-card kpi-danger" data-jump="blocker">
+              <span class="kpi-top">
+                <span class="stat-label">قوانین فیلترینگ دامنه</span>
+                <span class="kpi-icon" aria-hidden="true">🛡️</span>
+              </span>
+              <span id="stat-rules" class="stat-value">0 قانون</span>
+              <span id="dash-rules-sub" class="kpi-sub">مدیریت فیلتر Wildcard ←</span>
+            </button>
+          </section>
+
+          <div class="dashboard-grid">
+            <section class="panel" aria-labelledby="dash-top-sites-heading">
+              <div class="panel-header">
+                <h2 id="dash-top-sites-heading">پربازدیدترین سایت‌ها</h2>
+                <div class="dash-top-controls">
+                  <label for="dash-top-device" class="visually-hidden">انتخاب دستگاه برای پربازدیدترین سایت‌ها</label>
+                  <select id="dash-top-device" class="compact-select">
+                    <option value="">همه دستگاه‌ها (کل شبکه)</option>
+                  </select>
+                  <label for="dash-top-sort" class="visually-hidden">معیار رتبه‌بندی سایت‌ها</label>
+                  <select id="dash-top-sort" class="compact-select">
+                    <option value="bytes" selected>مرتب‌سازی: حجم مصرف</option>
+                    <option value="hits">مرتب‌سازی: بازدید</option>
+                  </select>
+                  <button type="button" class="btn-small btn-secondary" data-jump="history">مشاهده همه</button>
+                </div>
+              </div>
+              <div id="dash-top-domains" class="top-domains-list">
+                <p class="empty-cell">در حال بارگذاری آمار...</p>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="dash-devices-heading">
+              <div class="panel-header">
+                <h2 id="dash-devices-heading">وضعیت دستگاه‌های شبکه</h2>
+                <button type="button" class="btn-small btn-secondary" data-jump="devices">مدیریت سرعت و دسترسی</button>
+              </div>
+              <div id="dash-devices-list" class="dash-devices-list">
+                <p class="empty-cell">در حال شناسایی دستگاه‌ها...</p>
+              </div>
+            </section>
+          </div>
+
+          <div class="dashboard-grid">
+            <section class="panel" aria-labelledby="dash-recent-heading">
+              <div class="panel-header">
+                <h2 id="dash-recent-heading">آخرین سایت‌های بازدیدشده</h2>
+                <span class="muted-text" id="dash-stats-meta">مجموع بازدیدها: <strong id="stat-hits">0</strong> · حجم دیتابیس: <strong id="stat-db" class="ltr-token" dir="ltr">0 KB</strong></span>
+              </div>
+              <div id="dash-recent-list" class="mini-events-list">
+                <p class="empty-cell">هنوز بازدیدی ثبت نشده است.</p>
+              </div>
+            </section>
+
+            <section class="panel" aria-labelledby="dash-blocked-heading">
+              <div class="panel-header">
+                <h2 id="dash-blocked-heading">تلاش‌های مسدودشده اخیر</h2>
+                <button type="button" class="btn-small btn-secondary" data-jump="blocker">باز کردن قوانین</button>
+              </div>
+              <div id="dash-blocked-list" class="mini-events-list">
+                <p class="empty-cell">هنوز تلاش مسدودشده‌ای ثبت نشده است.</p>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- TAB 2: DEVICES & SPEED / FULL BLOCK CONTROL -->
+        <section class="view-section" data-view="devices" hidden aria-label="مدیریت دستگاه‌ها و محدودیت سرعت">
+          <section class="panel" id="policies-panel" aria-labelledby="policies-heading">
+            <div class="panel-header">
+              <h2 id="policies-heading">کنترل اینترنت و محدودیت سرعت دستگاه‌ها</h2>
+              <span class="muted-text">قطع کامل اینترنت یا تعیین حداکثر سرعت دانلود و آپلود برای هر دستگاه</span>
+            </div>
+
+            <form id="policy-form" action="/api/policies" method="POST" aria-labelledby="policies-heading" class="policy-form" novalidate>
+              <div class="field">
+                <label for="policy-mac">دستگاه <span aria-hidden="true">*</span></label>
+                <select id="policy-mac" name="mac" required data-error="policy-mac-error">
+                  <option value="">انتخاب دستگاه...</option>
+                </select>
+                <span id="policy-mac-error" class="field-error" aria-live="polite"></span>
+              </div>
+
+              <div class="field field-switch">
+                <span class="field-caption">وضعیت دسترسی</span>
+                <label class="switch-label" for="policy-blocked-all">
+                  <input type="checkbox" id="policy-blocked-all" name="blocked_all" switch>
+                  <span id="policy-blocked-label">قطع کامل اینترنت این دستگاه</span>
+                </label>
+              </div>
+
+              <div class="field">
+                <label for="policy-down-kbps">سقف دانلود (<span class="ltr-token" dir="ltr">Kbps</span>)</label>
+                <input
+                  type="number"
+                  id="policy-down-kbps"
+                  name="down_kbps"
+                  min="0"
+                  max="1000000"
+                  step="64"
+                  value="0"
+                  inputmode="numeric"
+                  dir="ltr"
+                  data-error="policy-down-error"
+                  aria-describedby="policy-down-help"
+                >
+                <span id="policy-down-help" class="field-hint">۰ = نامحدود (<span class="ltr-token" dir="ltr">1024 Kbps ≈ 1 Mbps</span>)</span>
+                <span id="policy-down-error" class="field-error" aria-live="polite"></span>
+              </div>
+
+              <div class="field">
+                <label for="policy-up-kbps">سقف آپلود (<span class="ltr-token" dir="ltr">Kbps</span>)</label>
+                <input
+                  type="number"
+                  id="policy-up-kbps"
+                  name="up_kbps"
+                  min="0"
+                  max="1000000"
+                  step="64"
+                  value="0"
+                  inputmode="numeric"
+                  dir="ltr"
+                  data-error="policy-up-error"
+                  aria-describedby="policy-up-help"
+                >
+                <span id="policy-up-help" class="field-hint">۰ = نامحدود (حداقل ۶۴)</span>
+                <span id="policy-up-error" class="field-error" aria-live="polite"></span>
+              </div>
+
+              <div class="field">
+                <label for="policy-note">توضیح (اختیاری)</label>
+                <input type="text" id="policy-note" name="note" maxlength="120" placeholder="توضیح دلخواه...">
+              </div>
+
+              <div class="field field-actions">
+                <button type="submit" id="policy-submit-btn" class="btn-primary">اعمال محدودیت</button>
+              </div>
+            </form>
+
+            <div class="speed-presets" role="group" aria-label="پیش‌تنظیم‌های سریع سرعت">
+              <span class="muted-text preset-title">انتخاب سریع:</span>
+              <button type="button" class="btn-small btn-secondary preset-btn" data-down="0" data-up="0" data-block="0">نامحدود</button>
+              <button type="button" class="btn-small btn-secondary preset-btn" data-down="256" data-up="128" data-block="0"><span class="ltr-token" dir="ltr">256 Kbps</span></button>
+              <button type="button" class="btn-small btn-secondary preset-btn" data-down="512" data-up="256" data-block="0"><span class="ltr-token" dir="ltr">512 Kbps</span></button>
+              <button type="button" class="btn-small btn-secondary preset-btn" data-down="1024" data-up="512" data-block="0"><span class="ltr-token" dir="ltr">1 Mbps</span></button>
+              <button type="button" class="btn-small btn-secondary preset-btn" data-down="2048" data-up="1024" data-block="0"><span class="ltr-token" dir="ltr">2 Mbps</span></button>
+              <button type="button" class="btn-small btn-secondary preset-btn" data-down="5120" data-up="2048" data-block="0"><span class="ltr-token" dir="ltr">5 Mbps</span></button>
+              <button type="button" class="btn-small btn-secondary preset-btn" data-down="10240" data-up="4096" data-block="0"><span class="ltr-token" dir="ltr">10 Mbps</span></button>
+              <button type="button" class="btn-small btn-danger preset-btn" data-down="0" data-up="0" data-block="1">قطع کامل اینترنت</button>
+            </div>
+
+            <div id="policy-status" class="status-feedback" role="status" aria-live="polite"></div>
+
+            <div tabindex="0" role="region" aria-labelledby="policies-caption" class="table-wrapper policies-wrapper">
+              <table id="policies-table">
+                <caption id="policies-caption">فهرست دستگاه‌های شبکه و وضعیت کنترل سرعت</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">دستگاه</th>
+                    <th scope="col">وضعیت اینترنت</th>
+                    <th scope="col">سقف دانلود</th>
+                    <th scope="col">سقف آپلود</th>
+                    <th scope="col">عملیات سریع</th>
+                  </tr>
+                </thead>
+                <tbody id="policies-tbody">
+                  <tr>
+                    <td colspan="5" class="empty-cell">در حال بارگذاری دستگاه‌ها...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- TAB 3: HISTORY -->
+        <section class="view-section" data-view="history" hidden aria-label="تاریخچه سایت‌های بازدیدشده">
+          <section class="panel" aria-labelledby="devices-heading">
+            <div class="panel-header">
+              <h2 id="devices-heading">انتخاب سریع دستگاه</h2>
+              <span id="last-updated" class="muted-text">آخرین بروزرسانی: -</span>
+            </div>
+            <div id="device-chips" class="device-chips" role="list"></div>
+          </section>
+
+          <section class="panel" aria-labelledby="filters-heading">
+            <div class="panel-header">
+              <h2 id="filters-heading">فیلتر و جستجوی تاریخچه سایت‌ها</h2>
+              <div class="panel-header-actions">
+                <a id="export-csv-link" class="btn-small btn-secondary" href="/api/export.csv">خروجی CSV</a>
+                <button type="button" id="open-clear-btn" class="btn-small btn-danger" command="show-modal" commandfor="clear-dialog">پاک‌سازی تاریخچه</button>
+              </div>
+            </div>
+            <form id="filter-form" class="filter-grid">
+              <div class="field">
+                <label for="filter-device">دستگاه</label>
+                <select id="filter-device" name="mac">
+                  <option value="">همه دستگاه‌ها</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="filter-hours">بازه زمانی</label>
+                <select id="filter-hours" name="hours">
+                  <option value="1">۱ ساعت گذشته</option>
+                  <option value="6">۶ ساعت گذشته</option>
+                  <option value="24" selected>۲۴ ساعت گذشته</option>
+                  <option value="72">۳ روز گذشته</option>
+                  <option value="168">۷ روز گذشته</option>
+                  <option value="0">کل تاریخچه</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="filter-mode">حالت نمایش</label>
+                <select id="filter-mode" name="mode">
+                  <option value="sites" selected>سایت‌های تجمیع‌شده</option>
+                  <option value="timeline">رویدادهای لحظه‌ای (تایم‌لاین)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="filter-q">جستجوی دامنه یا سایت</label>
+                <input type="search" id="filter-q" name="q" placeholder="مثلاً google یا youtube" autocomplete="off" enterkeyhint="search">
+              </div>
+              <div class="field field-check">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="filter-noise" name="hide_noise" checked>
+                  <span>حذف دامنه‌های فنی پس‌زمینه</span>
+                </label>
+              </div>
+              <div class="field field-actions">
+                <button type="submit" class="btn-primary">اعمال فیلتر</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel table-panel" aria-labelledby="table-caption">
+            <div id="sort-status" class="visually-hidden" role="status" aria-live="polite"></div>
+            <div tabindex="0" role="region" aria-labelledby="table-caption" class="table-wrapper">
+              <table id="visits-table">
+                <caption id="table-caption">سایت‌های بازدیدشده توسط دستگاه‌های شبکه</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="visits-table" command="--sort" aria-description="Sortable">
+                        <span>دستگاه</span>
+                        <span class="sort-indicator" aria-hidden="true"></span>
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="visits-table" command="--sort" aria-description="Sortable">
+                        <span>سایت / دامنه</span>
+                        <span class="sort-indicator" aria-hidden="true"></span>
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="visits-table" command="--sort" aria-description="Sortable">
+                        <span>سرویس</span>
+                        <span class="sort-indicator" aria-hidden="true"></span>
+                      </button>
+                    </th>
+                    <th scope="col" data-type="number">
+                      <button type="button" commandfor="visits-table" command="--sort" aria-description="Sortable">
+                        <span id="col-hits-label">تعداد</span>
+                        <span class="sort-indicator" aria-hidden="true"></span>
+                      </button>
+                    </th>
+                    <th scope="col" data-type="number">
+                      <button type="button" commandfor="visits-table" command="--sort" aria-description="Sortable">
+                        <span>حجم ترافیک</span>
+                        <span class="sort-indicator" aria-hidden="true"></span>
+                      </button>
+                    </th>
+                    <th scope="col" data-type="text">
+                      <button type="button" commandfor="visits-table" command="--sort" aria-description="Sortable">
+                        <span>پروتکل</span>
+                        <span class="sort-indicator" aria-hidden="true"></span>
+                      </button>
+                    </th>
+                    <th scope="col" data-type="number" aria-sort="descending">
+                      <button type="button" commandfor="visits-table" command="--sort" aria-description="Sortable">
+                        <span>آخرین بازدید</span>
+                        <span class="sort-indicator" aria-hidden="true"></span>
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody id="visits-tbody">
+                  <tr>
+                    <td colspan="7" class="empty-cell">در حال بارگذاری داده‌ها...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <!-- TAB 4: WILDCARD DOMAIN BLOCKER -->
+        <section class="view-section" data-view="blocker" hidden aria-label="مسدودسازی دامنه‌ها و گزارش فیلتر">
+          <section class="panel" aria-labelledby="blocker-heading">
+            <div class="panel-header">
+              <h2 id="blocker-heading">محدودسازی و مسدودکردن سایت‌ها</h2>
+              <span class="muted-text">پشتیبانی از Wildcard مثل <code class="ltr-token" dir="ltr">*.porn.*</code> و انتخاب دستگاه خاص یا کل شبکه</span>
+            </div>
+
+            <form id="rule-form" action="/api/rules" method="POST" aria-labelledby="blocker-heading" class="rule-form" novalidate>
+              <div class="field field-pattern">
+                <label for="rule-pattern">الگوی دامنه یا سایت <span aria-hidden="true">*</span></label>
+                <input
+                  type="text"
+                  id="rule-pattern"
+                  name="pattern"
+                  required
+                  minlength="3"
+                  maxlength="200"
+                  autocorrect="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  enterkeyhint="done"
+                  dir="ltr"
+                  placeholder="*.porn.*  |  *casino*  |  tiktok.com"
+                  aria-describedby="rule-pattern-help rule-pattern-error"
+                >
+                <span id="rule-pattern-help" class="field-hint">
+                  مثال: <code class="ltr-token" dir="ltr">*.porn.*</code> (همه زیردامنه‌ها و پسوندها)، <code class="ltr-token" dir="ltr">*bet*</code> (هر دامنه شامل bet) یا <code class="ltr-token" dir="ltr">tiktok.com</code>
+                </span>
+                <span id="rule-pattern-error" class="field-error" aria-live="polite"></span>
+              </div>
+
+              <div class="field">
+                <label for="rule-target">اعمال محدودیت روی</label>
+                <select id="rule-target" name="target_mac">
+                  <option value="all">همه دستگاه‌ها</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="rule-note">توضیح (اختیاری)</label>
+                <input type="text" id="rule-note" name="note" maxlength="100" placeholder="مثلاً محتوای غیرمجاز">
+              </div>
+
+              <div class="field field-actions">
+                <button type="submit" id="rule-submit-btn" class="btn-primary">افزودن محدودیت</button>
+              </div>
+            </form>
+            <div id="rule-status" class="status-feedback" role="status" aria-live="polite"></div>
+
+            <div tabindex="0" role="region" aria-labelledby="rules-caption" class="table-wrapper rules-wrapper">
+              <table id="rules-table">
+                <caption id="rules-caption">قوانین محدودیت فعال و غیرفعال</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">الگوی دامنه</th>
+                    <th scope="col">دستگاه هدف</th>
+                    <th scope="col">توضیح</th>
+                    <th scope="col">تعداد مسدودسازی</th>
+                    <th scope="col">وضعیت</th>
+                    <th scope="col">عملیات</th>
+                  </tr>
+                </thead>
+                <tbody id="rules-tbody">
+                  <tr>
+                    <td colspan="6" class="empty-cell">هنوز هیچ محدودیتی تعریف نشده است.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel" aria-labelledby="blocked-logs-heading">
+            <div class="panel-header">
+              <h2 id="blocked-logs-heading">گزارش تلاش‌های مسدودشده اخیر (<span id="blocked-events-count">0</span>)</h2>
+              <button type="button" id="clear-blocked-logs-btn" class="btn-small btn-secondary">پاک‌کردن گزارش تلاش‌ها</button>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="blocked-logs-heading" class="table-wrapper logs-wrapper">
+              <table id="blocked-logs-table">
+                <thead>
+                  <tr>
+                    <th scope="col">زمان</th>
+                    <th scope="col">دستگاه</th>
+                    <th scope="col">دامنه مسدودشده</th>
+                    <th scope="col">قانون</th>
+                    <th scope="col">پروتکل</th>
+                  </tr>
+                </thead>
+                <tbody id="blocked-logs-tbody">
+                  <tr>
+                    <td colspan="5" class="empty-cell">هنوز تلاش مسدودشده‌ای ثبت نشده است.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <p>اجراشده به‌صورت محلی روی OpenWrt (<span class="ltr-token" dir="ltr">192.168.10.1</span>) — قابل دسترسی فقط در شبکه داخلی.</p>
+      </footer>
+    </div>
+  </div>
+
+  <dialog id="detail-dialog" closedby="any" aria-labelledby="detail-dialog-title">
+    <div class="dialog-header">
+      <h1 id="detail-dialog-title">جزئیات بازدید سایت</h1>
+      <form method="dialog">
+        <button type="submit" class="btn-secondary" aria-label="بستن پنجره">بستن</button>
+      </form>
+    </div>
+    <div id="detail-dialog-body" class="dialog-body"></div>
+  </dialog>
+
+  <dialog id="clear-dialog" closedby="any" aria-labelledby="clear-dialog-title">
+    <div class="dialog-header">
+      <h1 id="clear-dialog-title">تأیید پاک‌سازی تاریخچه</h1>
+    </div>
+    <p id="clear-dialog-desc" class="dialog-desc">
+      آیا مطمئن هستید که می‌خواهید تاریخچه سایت‌های ثبت‌شده پاک شود؟ این عملیات قابل بازگشت نیست.
+    </p>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn-secondary" autofocus>انصراف</button>
+      <button type="submit" value="confirm" class="btn-danger">پاک کردن</button>
+    </form>
+  </dialog>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
