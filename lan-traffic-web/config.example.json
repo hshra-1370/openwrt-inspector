@@ -1,0 +1,15 @@
+{
+  "listen_host": "192.168.1.1",
+  "listen_port": 8080,
+  "lan_iface": "br-lan",
+  "dns_proxy_port": 5355,
+  "upstream_dns_ip": "127.0.0.1",
+  "upstream_dns_port": 2004,
+  "db_path": "/opt/lan-traffic-web/traffic.db",
+  "flush_interval": 12.0,
+  "retention_days": 14,
+  "timezone_offset_minutes": 210,
+  "auth_username": "admin",
+  "auth_password_hash": "pbkdf2_sha256$d8555eb36d2bbd95bc720db2ddbd3683$e6d14e1eed4d61ebb7bcd11b6175191f0f97eb5daa64d18b2000e1dd2d130478",
+  "session_ttl_hours": 168
+}
