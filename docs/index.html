@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
+    } catch (_) {}
+  </script>
+  <title>OpenWrt Inspector | سامانه متن‌باز پایش شبکه، فیلترینگ Wildcard و کنترل سرعت روتر</title>
+  <meta name="description" content="معرفی پروژه متن‌باز OpenWrt Inspector برای مدیریت متمرکز فیلترشکن (Passwall2 / Xray / VLESS)، پایشگر cBPF، مسدودکننده Wildcard، کنترل سرعت لایه ۲ و ربات تلگرام شناسایی ۵ لایه‌ای دستگاه‌ها.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">پرش به محتوای اصلی</a>
+
+  <header class="site-header" dir="rtl">
+    <div class="container header-inner">
+      <a href="#top" class="brand-link">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M3 12h18M12 3a14 14 0 0 1 3.5 9 14 14 0 0 1-3.5 9 14 14 0 0 1-3.5-9A14 14 0 0 1 12 3z"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong class="brand-name">OpenWrt Inspector</strong>
+          <span class="brand-tag">متن‌باز · مجوز MIT</span>
+        </span>
+      </a>
+
+      <nav class="primary-nav" aria-label="ناوبری اصلی صفحه">
+        <ul class="nav-list">
+          <li><a href="#why-openwrt">چرا OpenWrt؟</a></li>
+          <li><a href="#architecture">معماری سیستم</a></li>
+          <li><a href="#modules">بخش‌های پروژه</a></li>
+          <li><a href="#install">نصب سریع</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" id="theme-toggle" class="btn btn-secondary theme-toggle" aria-label="تغییر پوسته به حالت تاریک">
+          <span class="theme-opt theme-opt-light" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <span>حالت روشن</span>
+          </span>
+          <span class="theme-opt theme-opt-dark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+            <span>حالت تاریک</span>
+          </span>
+        </button>
+
+        <a href="https://github.com/hshra-1370/openwrt-inspector" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
+          <span>مخزن گیت‌هاب</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/>
+            <path d="M9 18c-4.51 2-5-2-7-2"/>
+          </svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1" dir="rtl">
+    <!-- Hero Showcase Section -->
+    <section id="top" class="hero-section" dir="rtl">
+      <div class="container hero-grid">
+        <div class="hero-copy" dir="rtl">
+          <div class="eyebrow-row">
+            <span class="pill pill-accent">
+              <span class="dot" aria-hidden="true"></span>
+              <span>۱۰۰٪ متن‌باز (Open Source · MIT)</span>
+            </span>
+            <span class="pill pill-neutral">بدون وابستگی خارجی · Python 3 Stdlib + nftables</span>
+          </div>
+
+          <h1 class="hero-title">
+            پایش شبکه، فیلترینگ Wildcard و مدیریت سرعت روترهای OpenWrt در سطح هسته لینوکس
+          </h1>
+
+          <p class="hero-subtitle">
+            مجموعه ابزار <strong>OpenWrt Inspector</strong> روتر شما را از یک دروازه ساده فیلترشکن متمرکز (<span class="ltr-token" dir="ltr">Passwall2 + Xray + VLESS</span>) به یک سامانه شفاف و قابل کنترل تبدیل می‌کند: شنود کم‌مصرف با <span class="ltr-token" dir="ltr">cBPF</span>، محاسبه مصرف هر سایت با <span class="ltr-token" dir="ltr">nf_conntrack</span>، مسدودسازی <span class="ltr-token" dir="ltr">Wildcard</span>، محدودسازی سرعت لایه ۲ روی <span class="ltr-token" dir="ltr">netdev</span> و ربات تلگرام شناسایی ۵ لایه‌ای دستگاه‌ها.
+          </p>
+
+          <div class="hero-cta">
+            <a href="#install" class="btn btn-primary btn-lg">شروع و نصب تک‌فایلی</a>
+            <a href="#modules" class="btn btn-secondary btn-lg">بررسی معماری و ماژول‌ها</a>
+          </div>
+
+          <ul class="metrics-strip" aria-label="شاخص‌های فنی کلیدی">
+            <li class="metric-card">
+              <strong class="metric-val">۰ کتابخانه pip</strong>
+              <span class="metric-label">اجرا تنها با Python 3 استاندارد و ابزارهای هسته</span>
+            </li>
+            <li class="metric-card">
+              <strong class="metric-val">cBPF + libcrypto</strong>
+              <span class="metric-label">استخراج SNI برای TLS و QUIC RFC 9001</span>
+            </li>
+            <li class="metric-card">
+              <strong class="metric-val">لایه ۲ (netdev)</strong>
+              <span class="metric-label">محدودیت سرعت MAC-based سازگار با TPROXY</span>
+            </li>
+            <li class="metric-card">
+              <strong class="metric-val">۵ لایه شناسایی</strong>
+              <span class="metric-label">تشخیص مدل گوشی و لپ‌تاپ حتی با Private MAC</span>
+            </li>
+          </ul>
+        </div>
+
+        <aside class="hero-visual" aria-label="پیش‌نمایش کارت معماری و داشبورد" dir="rtl">
+          <div class="poster-card">
+            <div class="poster-card-head">
+              <span class="poster-badge">معماری یکپارچه دروازه متمرکز OpenWrt</span>
+              <span class="poster-repo ltr-token" dir="ltr">github.com/hshra-1370/openwrt-inspector</span>
+            </div>
+
+            <figure class="arch-figure">
+              <div class="arch-flow" role="img" aria-labelledby="arch-flow-title" dir="rtl">
+                <span id="arch-flow-title" class="visually-hidden">نمودار جریان ترافیک OpenWrt Inspector: دستگاه‌های شبکه به بریج داخلی br-lan وصل می‌شوند؛ فیلتر cBPF، ردیاب nf_conntrack و جداول nftables بر ترافیک نظارت و کنترل دارند و ترافیک مجاز از Passwall2 و Xray VLESS عبور می‌کند.</span>
+
+                <div class="flow-node flow-node-soft">
+                  <strong>۱. دستگاه‌های شبکه محلی (Wi-Fi و کابل LAN)</strong>
+                  <span>گوشی‌های iPhone / Android · لپ‌تاپ · تلویزیون هوشمند · کنسول (بدون کلاینت VPN)</span>
+                </div>
+
+                <div class="flow-connector" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 4v15M6 14l6 6 6-6"/>
+                  </svg>
+                </div>
+
+                <div class="flow-node flow-node-accent">
+                  <strong>۲. هسته لینوکس روی بریج داخلی (<span class="ltr-token" dir="ltr">br-lan</span>)</strong>
+                  <ul class="flow-list">
+                    <li><span class="ltr-token" dir="ltr">nftables netdev lan_shaper</span>: قطع اینترنت یا سقف سرعت MAC-based در لایه ۲</li>
+                    <li><span class="ltr-token" dir="ltr">cBPF + nf_conntrack</span>: حذف ترافیک رمزنگاری‌شده حجیم و ثبت متادیتا + حجم مصرف</li>
+                  </ul>
+                </div>
+
+                <div class="flow-branch-arrows" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 4v15M6 14l6 6 6-6"/>
+                  </svg>
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 4v15M6 14l6 6 6-6"/>
+                  </svg>
+                </div>
+
+                <div class="flow-split">
+                  <div class="flow-node flow-node-card">
+                    <strong>۳-الف. فیلترشکن متمرکز و رفع نشت</strong>
+                    <ul class="flow-list">
+                      <li><span class="ltr-token" dir="ltr">Passwall2 + Xray (VLESS)</span></li>
+                      <li>DNS امن بالادستی (پورت <span class="ltr-token" dir="ltr">2004</span>)</li>
+                      <li>بستن نشت <span class="ltr-token" dir="ltr">IPv6</span> (<span class="ltr-token" dir="ltr">wan6 / odhcpd</span>)</li>
+                      <li>اولویت WAN (<span class="ltr-token" dir="ltr">Metric 10 / 20</span>)</li>
+                    </ul>
+                    <span class="flow-chip ltr-token" dir="ltr">fix_wan_vpn.sh + TPROXY</span>
+                  </div>
+
+                  <div class="flow-node flow-node-card">
+                    <strong>۳-ب. پایشگر وب و ربات تلگرام</strong>
+                    <ul class="flow-list">
+                      <li><span class="ltr-token" dir="ltr">DNS Sinkhole :5355</span> + <span class="ltr-token" dir="ltr">TCP RST</span></li>
+                      <li>مسدودسازی Wildcard و DoT/DoH</li>
+                      <li>داشبورد فارسی RTL + <span class="ltr-token" dir="ltr">SQLite WAL</span></li>
+                      <li>ربات تلگرام (شناسایی ۵ لایه‌ای)</li>
+                    </ul>
+                    <span class="flow-chip ltr-token" dir="ltr">lan-traffic-web + tg-bot</span>
+                  </div>
+                </div>
+              </div>
+              <figcaption class="figure-caption">
+                تمام تحلیل‌ها در حافظه و هسته انجام می‌شود تا روی سخت‌افزار روتر (مثل <span class="ltr-token" dir="ltr">IPQ4019</span>) کمترین بار CPU و استهلاک حافظه فلش ایجاد شود.
+              </figcaption>
+            </figure>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Section 1: OpenWrt & Centralized VPN Explanation -->
+    <section id="why-openwrt" class="section" dir="rtl">
+      <div class="container">
+        <header class="section-header" dir="rtl">
+          <span class="section-kicker">مبانی و انگیزه ساخت پروژه</span>
+          <h2>OpenWrt چیست و چرا فیلترشکن متمرکز (VLESS + Passwall2)؟</h2>
+          <p class="section-lead">
+            <strong>OpenWrt</strong> سیستم‌عامل لینوکسی متن‌باز برای روترهاست که محدودیت‌های فریمور کارخانه‌ای را حذف کرده و کنترل کامل مسیریابی، <span class="ltr-token" dir="ltr">nftables</span>، <span class="ltr-token" dir="ltr">dnsmasq</span> و سرویس‌های پس‌زمینه (<span class="ltr-token" dir="ltr">procd</span>) را در اختیار شما می‌گذارد.
+          </p>
+        </header>
+
+        <div class="cards-grid cards-2" dir="rtl">
+          <article class="info-card reveal-on-scroll" dir="rtl">
+            <div class="card-icon" aria-hidden="true">🛡️</div>
+            <h3>معماری دروازه متمرکز با Passwall2 و Xray</h3>
+            <p>
+              به‌جای نصب و نگهداری کلاینت VPN روی تک‌تک گوشی‌ها، لپ‌تاپ‌ها، تلویزیون‌های هوشمند، کنسول‌های بازی و دستگاه‌های IoT، روتر یک تونل رمزنگاری‌شده واحد (مثلاً <strong>VLESS + Reality</strong> یا <strong>VLESS + WS + TLS</strong>) برقرار می‌کند. سرویس <strong>Passwall2</strong> ترافیک شبکه داخلی را با <span class="ltr-token" dir="ltr">TPROXY</span> به‌صورت شفاف از تونل Xray عبور می‌دهد و DNS بدون مسموم‌سازی را روی پورت <span class="ltr-token" dir="ltr">2004</span> ارائه می‌کند.
+            </p>
+          </article>
+
+          <article class="info-card reveal-on-scroll" dir="rtl">
+            <div class="card-icon" aria-hidden="true">⚠️</div>
+            <h3>چهار چالش واقعی که این پروژه حل کرده است</h3>
+            <ul class="clean-list">
+              <li><strong>نشت ترافیک از IPv6:</strong> فعال بودن <span class="ltr-token" dir="ltr">wan6</span> و <span class="ltr-token" dir="ltr">odhcpd</span> وقتی <span class="ltr-token" dir="ltr">ipv6_tproxy</span> خاموش است باعث می‌شود گوشی‌ها فیلترشکن را از مسیر IPv6 دور بزنند.</li>
+              <li><strong>تداخل اولویت WAN/WWAN:</strong> نداشتن <span class="ltr-token" dir="ltr">Metric</span> مجزا میان اینترنت کابلی و وای‌فای پشتیبان جدول مسیریابی و Hotplug سرویس Passwall2 را مختل می‌کند.</li>
+              <li><strong>مسموم‌سازی DNS اپراتور:</strong> <span class="ltr-token" dir="ltr">peerdns=1</span> آی‌پی جعلی فیلترینگ (مثل <span class="ltr-token" dir="ltr">10.10.34.34</span>) می‌گیرد و خطای <span class="ltr-token" dir="ltr">DNS-rebind attack</span> ایجاد می‌کند.</li>
+              <li><strong>فقدان دید و کنترل در شبکه:</strong> در حالت VPN متمرکز، تشخیص دقیق مدل دستگاه‌ها (با MAC تصادفی)، مشاهده مصرف هر سایت، مسدودسازی <span class="ltr-token" dir="ltr">Wildcard</span> و محدودکردن سرعت بدون اختلال در <span class="ltr-token" dir="ltr">TPROXY</span> ضروری است.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive Architecture & Technical Stack -->
+    <section id="architecture" class="section section-alt" dir="rtl">
+      <div class="container">
+        <header class="section-header" dir="rtl">
+          <span class="section-kicker">عملکرد در سطح هسته</span>
+          <h2>چگونه بدون کندکردن روتر، ترافیک را پایش و کنترل می‌کند؟</h2>
+          <p class="section-lead">
+            تمام اجزا طوری طراحی شده‌اند که روی سخت‌افزارهای روتر با منابع محدود هم با کمترین مصرف حافظه و CPU کار کنند.
+          </p>
+        </header>
+
+        <div class="cards-grid cards-4" dir="rtl">
+          <article class="step-card reveal-on-scroll" dir="rtl">
+            <span class="step-num">۰۱</span>
+            <h3>فیلتر بایت‌کد cBPF در کرنل</h3>
+            <p>
+              سوکت خام <span class="ltr-token" dir="ltr">AF_PACKET</span> فقط بسته‌های دست‌دادن (DNS، آغاز TLS ClientHello، QUIC Initial و HTTP Host) را بالا می‌آورد و بقیه ترافیک رمزنگاری‌شده در هسته حذف می‌شود.
+            </p>
+          </article>
+
+          <article class="step-card reveal-on-scroll" dir="rtl">
+            <span class="step-num">۰۲</span>
+            <h3>رمزگشایی QUIC و TLS پساکوانتومی</h3>
+            <p>
+              پشتیبانی از <span class="ltr-token" dir="ltr">ClientHello</span> چندتکه‌ای و بزرگ <span class="ltr-token" dir="ltr">X25519MLKEM768</span>، به همراه رمزگشایی بسته‌های <span class="ltr-token" dir="ltr">QUIC Initial</span> (RFC 9001 v1/v2) با اتصال مستقیم <span class="ltr-token" dir="ltr">ctypes</span> به <span class="ltr-token" dir="ltr">libcrypto.so.3</span>.
+            </p>
+          </article>
+
+          <article class="step-card reveal-on-scroll" dir="rtl">
+            <span class="step-num">۰۳</span>
+            <h3>آمار حجم با nf_conntrack</h3>
+            <p>
+              با فعال‌سازی <span class="ltr-token" dir="ltr">nf_conntrack_acct=1</span> و خواندن جدول <span class="ltr-token" dir="ltr">/proc/net/nf_conntrack</span> هر ۴ ثانیه، بایت‌های آپلود و دانلود هر سایت بدون کپی بسته ثبت می‌شود.
+            </p>
+          </article>
+
+          <article class="step-card reveal-on-scroll" dir="rtl">
+            <span class="step-num">۰۴</span>
+            <h3>محدودیت لایه ۲ روی netdev</h3>
+            <p>
+              جدول <span class="ltr-token" dir="ltr">netdev lan_shaper</span> روی <span class="ltr-token" dir="ltr">ingress/egress</span> بریج <span class="ltr-token" dir="ltr">br-lan</span> بر اساس MAC کار می‌کند؛ حتی با تغییر IP و فعال بودن Passwall2 کاملاً پایدار است.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Interactive Tabbed Modules Explorer -->
+    <section id="modules" class="section" dir="rtl">
+      <div class="container">
+        <header class="section-header" dir="rtl">
+          <span class="section-kicker">اجزای سه‌گانه مخزن</span>
+          <h2>تمام قابلیت‌های پیاده‌سازی‌شده در هر ماژول</h2>
+          <p class="section-lead">
+            هر بخش را انتخاب کنید تا جزئیات فنی، مکانیزم اجرا و امکانات کاربردی آن را ببینید.
+          </p>
+        </header>
+
+        <div class="tabs-shell" dir="rtl">
+          <div class="tablist" role="tablist" aria-label="ماژول‌های پروژه OpenWrt Inspector">
+            <button type="button" role="tab" id="tab-web" aria-selected="true" tabindex="0" class="tab-btn">
+              <span>۱. پنل وب، فیلتر Wildcard و کنترل سرعت</span>
+              <code class="tab-code ltr-token" dir="ltr">lan-traffic-web</code>
+            </button>
+            <button type="button" role="tab" id="tab-bot" aria-selected="false" tabindex="-1" class="tab-btn">
+              <span>۲. ربات تلگرام و شناسایی ۵ لایه‌ای</span>
+              <code class="tab-code ltr-token" dir="ltr">tg-router-bot</code>
+            </button>
+            <button type="button" role="tab" id="tab-fix" aria-selected="false" tabindex="-1" class="tab-btn">
+              <span>۳. اسکریپت رفع نشت WAN/VPN</span>
+              <code class="tab-code ltr-token" dir="ltr">fix_wan_vpn.sh</code>
+            </button>
+          </div>
+
+          <div class="panels-stack">
+            <!-- Panel 1 -->
+            <div role="tabpanel" id="panel-web" aria-labelledby="tab-web" tabindex="0" class="tabpanel">
+              <div class="panel-inner" dir="rtl">
+                <div class="module-grid">
+                  <div class="module-col">
+                    <h3>داشبورد مدیریتی و ذخیره‌سازی امن</h3>
+                    <ul class="clean-list">
+                      <li>رابط وب کاملاً فارسی و راست‌چین (<span class="ltr-token" dir="ltr">RTL</span>) با پوسته روشن/تاریک خودکار و دستی.</li>
+                      <li>۴ بخش مجزا: داشبورد شاخص‌ها و پربازدیدترین سایت‌ها، دستگاه‌ها و سرعت، تاریخچه سایت‌ها (تجمیعی و تایم‌لاین لحظه‌ای + خروجی <span class="ltr-token" dir="ltr">CSV</span>) و مسدودکننده سایت.</li>
+                      <li>ذخیره‌سازی با <strong>SQLite WAL</strong> و نوشتن دسته‌ای هر ۱۲ ثانیه (برای محافظت از حافظه فلش روتر) به همراه پاک‌سازی خودکار پس از ۱۴ روز.</li>
+                      <li>احراز هویت امن با <strong>PBKDF2-SHA256</strong> (۱۲۰٬۰۰۰ تکرار)، کوکی <span class="ltr-token" dir="ltr">HttpOnly</span> و مسدودسازی موقت بروت‌فورس (۵ خطا در ۱۲۰ ثانیه).</li>
+                    </ul>
+                  </div>
+
+                  <div class="module-col">
+                    <h3>مسدودکننده Wildcard و کنترل سرعت</h3>
+                    <ul class="clean-list">
+                      <li>تعریف الگوهای سراسری یا اختصاصی برای هر MAC (مثل <span class="ltr-token" dir="ltr">*.porn.*</span>، <span class="ltr-token" dir="ltr">*casino*</span> یا <span class="ltr-token" dir="ltr">tiktok.com</span>).</li>
+                      <li>پروکسی DNS داخلی دوپشته (UDP/TCP روی پورت <span class="ltr-token" dir="ltr">5355</span>) با بازگرداندن <span class="ltr-token" dir="ltr">NXDOMAIN</span> و ارسال درخواست‌های مجاز به پورت <span class="ltr-token" dir="ltr">2004</span> یا <span class="ltr-token" dir="ltr">53</span>.</li>
+                      <li>مسدودسازی خودکار پورت <span class="ltr-token" dir="ltr">853</span> (DoT) و سرورهای معروف DoH / Private Relay، ست‌های <span class="ltr-token" dir="ltr">nftables</span> (با مستثنی‌سازی CDNهای مشترک) و تزریق فریم خام <span class="ltr-token" dir="ltr">TCP RST/ACK</span>.</li>
+                      <li>سقف دانلود و آپلود از <span class="ltr-token" dir="ltr">64 Kbps</span> تا <span class="ltr-token" dir="ltr">1 Gbps</span> یا قطع کامل اینترنت هر دستگاه، با حفظ دسترسی ARP/DHCP و پنل مدیریت روتر (<span class="ltr-token" dir="ltr">22, 8080</span>).</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 2 -->
+            <div role="tabpanel" id="panel-bot" aria-labelledby="tab-bot" hidden="until-found" class="tabpanel">
+              <div class="panel-inner" dir="rtl">
+                <div class="module-grid">
+                  <div class="module-col">
+                    <h3>پایش زنده اتصال/قطع و دستورات تلگرام</h3>
+                    <ul class="clean-list">
+                      <li>بررسی کلاینت‌های وای‌فای از طریق <span class="ltr-token" dir="ltr">ubus call hostapd.* get_clients</span> (باند فرکانسی، نسل Wi-Fi 4/5/6 و قدرت سیگنال dBm) و کلاینت‌های کابلی از <span class="ltr-token" dir="ltr">br-lan</span>.</li>
+                      <li>زمان ارفاق هوشمند (۶ ثانیه برای وای‌فای، ۳۰ ثانیه برای کابل) جهت حذف اعلان‌های کاذب هنگام Sleep گوشی.</li>
+                      <li>نام‌گذاری دلخواه دستگاه‌ها با دستور <span class="ltr-token" dir="ltr">/rename</span> و ذخیره‌سازی در <span class="ltr-token" dir="ltr">state.json</span> که هم‌زمان در پنل وب هم نمایش داده می‌شود.</li>
+                      <li>دستورات کامل: <span class="ltr-token" dir="ltr">/start</span>، <span class="ltr-token" dir="ltr">/stop</span>، <span class="ltr-token" dir="ltr">/devices</span>، <span class="ltr-token" dir="ltr">/history</span>، <span class="ltr-token" dir="ltr">/info</span>، <span class="ltr-token" dir="ltr">/rename</span>، <span class="ltr-token" dir="ltr">/status</span> و <span class="ltr-token" dir="ltr">/help</span>.</li>
+                    </ul>
+                  </div>
+
+                  <div class="module-col">
+                    <h3>موتور ۵ لایه‌ای تشخیص مدل واقعی دستگاه</h3>
+                    <ul class="clean-list">
+                      <li><strong>لایه ۱:</strong> اجاره‌های DHCP (<span class="ltr-token" dir="ltr">/tmp/dhcp.leases</span>) و میزبان‌های ایستا در UCI.</li>
+                      <li><strong>لایه ۲:</strong> دیتابیس سازندگان <span class="ltr-token" dir="ltr">IEEE OUI</span> و تشخیص خودکار مک‌آدرس تصادفی (<span class="ltr-token" dir="ltr">Private Wi-Fi Address</span>).</li>
+                      <li><strong>لایه ۳ (شنود cBPF):</strong> اثرانگشت <span class="ltr-token" dir="ltr">DHCP Opt 12/55/60/81</span>، رکوردهای <span class="ltr-token" dir="ltr">mDNS/Bonjour</span>، فایل XML در <span class="ltr-token" dir="ltr">SSDP/UPnP</span>، الگوهای DNS برندها و <span class="ltr-token" dir="ltr">HTTP User-Agent</span>.</li>
+                      <li><strong>لایه ۴ (کاوش غیرتهاجمی):</strong> بررسی پورت‌های مشخصه (<span class="ltr-token" dir="ltr">62078</span> اپل، <span class="ltr-token" dir="ltr">8008</span> کست، <span class="ltr-token" dir="ltr">631/9100</span> پرینتر، <span class="ltr-token" dir="ltr">445/135</span> ویندوز، <span class="ltr-token" dir="ltr">554</span> RTSP) و NetBIOS.</li>
+                      <li><strong>لایه ۵:</strong> نگاشت داخلی کد مدل‌های Apple و Android (مثل <span class="ltr-token" dir="ltr">iPhone17,1</span>، <span class="ltr-token" dir="ltr">SM-S928</span>، شیائومی/پوکو).</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Panel 3 -->
+            <div role="tabpanel" id="panel-fix" aria-labelledby="tab-fix" hidden="until-found" class="tabpanel">
+              <div class="panel-inner" dir="rtl">
+                <div class="module-grid">
+                  <div class="module-col">
+                    <h3>رفع نشت ترافیک و تداخل WAN/WWAN</h3>
+                    <ul class="clean-list">
+                      <li>تهیه پشتیبان زمان‌دار خودکار از <span class="ltr-token" dir="ltr">/etc/config/network</span> و <span class="ltr-token" dir="ltr">/etc/config/dhcp</span> پیش از تغییر تنظیمات.</li>
+                      <li>غیرفعال‌سازی کامل <span class="ltr-token" dir="ltr">network.wan6</span> و انتشار IPv6 در شبکه داخلی (<span class="ltr-token" dir="ltr">dhcpv6=disabled</span> و <span class="ltr-token" dir="ltr">ra=disabled</span>) برای بستن نشت ترافیک بدون VPN روی IPv6.</li>
+                      <li>تنظیم اولویت مسیرهای اینترنت: <span class="ltr-token" dir="ltr">metric=10</span> روی کابل <span class="ltr-token" dir="ltr">wan</span> و <span class="ltr-token" dir="ltr">metric=20</span> روی وای‌فای پشتیبان <span class="ltr-token" dir="ltr">wwan</span> جهت Failover بدون تداخل با Hotplug سرویس Passwall2.</li>
+                    </ul>
+                  </div>
+
+                  <div class="module-col">
+                    <h3>مقابله با مسموم‌سازی DNS و نکته پورت فیزیکی</h3>
+                    <ul class="clean-list">
+                      <li>تنظیم <span class="ltr-token" dir="ltr">peerdns=0</span> روی <span class="ltr-token" dir="ltr">wan</span> و <span class="ltr-token" dir="ltr">wwan</span> و جایگزینی با DNSهای پاک <span class="ltr-token" dir="ltr">1.1.1.1</span> و <span class="ltr-token" dir="ltr">8.8.8.8</span>.</li>
+                      <li>جلوگیری از دریافت پاسخ‌های جعلی ISP (مثل <span class="ltr-token" dir="ltr">10.10.34.34</span>) و برطرف‌شدن خطای <span class="ltr-token" dir="ltr">possible DNS-rebind attack detected</span> در <span class="ltr-token" dir="ltr">dnsmasq</span>.</li>
+                      <li>ری‌استارت هماهنگ <span class="ltr-token" dir="ltr">network</span>، <span class="ltr-token" dir="ltr">odhcpd</span>، <span class="ltr-token" dir="ltr">dnsmasq</span> و <span class="ltr-token" dir="ltr">passwall2</span> و یادآوری اتصال کابل مودم به پورت <strong>WAN (علامت کُره زمین)</strong> به‌جای LAN.</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Dashboard Visual Mockup Preview (Great for LinkedIn Screenshots) -->
+    <section id="preview" class="section section-alt" dir="rtl">
+      <div class="container">
+        <header class="section-header" dir="rtl">
+          <span class="section-kicker">رابط کاربری پنل وب</span>
+          <h2>نمای پیش‌نمایش داشبورد مدیریتی <span class="ltr-token" dir="ltr">lan-traffic-web</span></h2>
+          <p class="section-lead">
+            طراحی‌شده به‌صورت تمام‌فارسی، راست‌چین و سبک روی پورت <span class="ltr-token" dir="ltr">8080</span> روتر، بدون نیاز به دسترسی از اینترنت.
+          </p>
+        </header>
+
+        <div class="dashboard-mockup" dir="rtl" aria-label="پیش‌نمایش ساختار داشبورد وب">
+          <div class="mockup-topbar">
+            <div class="mockup-title-group">
+              <strong>داشبورد وضعیت شبکه</strong>
+              <span class="mockup-sub ltr-token" dir="ltr">OpenWrt · br-lan · :8080</span>
+            </div>
+            <div class="mockup-pills">
+              <span class="status-chip status-ok">پایش cBPF فعال</span>
+              <span class="status-chip status-accent">سپر دامنه فعال</span>
+              <span class="status-chip status-warn">کنترل سرعت لایه ۲</span>
+            </div>
+          </div>
+
+          <div class="mockup-kpis">
+            <div class="kpi-box">
+              <span class="kpi-name">دستگاه‌های آنلاین</span>
+              <strong class="kpi-num">۶ / ۱۲</strong>
+              <span class="kpi-hint">شناسایی با OUI + mDNS + Opt55</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-name">پروتکل‌های شنودشده</span>
+              <strong class="kpi-num">DNS · TLS · QUIC</strong>
+              <span class="kpi-hint">شامل TLS X25519MLKEM768</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-name">فیلترینگ Wildcard</span>
+              <strong class="kpi-num ltr-token" dir="ltr">*.porn.* · *casino*</strong>
+              <span class="kpi-hint">DNS Sinkhole + DoT/DoH Drop</span>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-name">محدودیت سرعت MAC</span>
+              <strong class="kpi-num ltr-token" dir="ltr">64 Kbps – 1 Gbps</strong>
+              <span class="kpi-hint">اعمال در netdev حتی پشت Passwall2</span>
+            </div>
+          </div>
+
+          <div class="mockup-table-wrap">
+            <table class="mockup-table">
+              <caption class="visually-hidden">نمونه ساختار گزارش دستگاه‌ها و سیاست‌های اعمال‌شده در پنل وب</caption>
+              <thead>
+                <tr>
+                  <th scope="col">دستگاه شناسایی‌شده</th>
+                  <th scope="col">منابع اثرانگشت</th>
+                  <th scope="col">سیاست شبکه (لایه ۲)</th>
+                  <th scope="col">وضعیت فیلترینگ دامنه</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>آیفون ۱۵ پرو</strong> <span class="muted-inline ltr-token" dir="ltr">(mDNS)</span></td>
+                  <td><span class="tag-pill ltr-token" dir="ltr">mDNS + Opt55 + 62078</span></td>
+                  <td>سرعت عادی (نامحدود)</td>
+                  <td>سپر سراسری فعال (<span class="ltr-token" dir="ltr">NXDOMAIN + RST</span>)</td>
+                </tr>
+                <tr>
+                  <td><strong>Samsung Galaxy S24</strong></td>
+                  <td><span class="tag-pill ltr-token" dir="ltr">HTTP-UA + DNS + OUI</span></td>
+                  <td>سقف دانلود <span class="ltr-token" dir="ltr">5 Mbps</span> <span aria-hidden="true">·</span> آپلود <span class="ltr-token" dir="ltr">2 Mbps</span></td>
+                  <td>قانون اختصاصی + مسدودسازی DoH</td>
+                </tr>
+                <tr>
+                  <td><strong>تلویزیون هوشمند LG (webOS)</strong></td>
+                  <td><span class="tag-pill ltr-token" dir="ltr">SSDP/UPnP + DNS</span></td>
+                  <td>پخش از تونل Passwall2 (VLESS)</td>
+                  <td>پایش مصرف حجم (<span class="ltr-token" dir="ltr">nf_conntrack</span>)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Quick Install & Open Source -->
+    <section id="install" class="section" dir="rtl">
+      <div class="container">
+        <header class="section-header" dir="rtl">
+          <span class="section-kicker">نصب سریع و متن‌باز</span>
+          <h2>راه‌اندازی روی OpenWrt در چند دقیقه</h2>
+          <p class="section-lead">
+            اسکریپت نصب‌کننده تک‌فایلی <span class="ltr-token" dir="ltr">install-lan-traffic-web.sh</span> پیش‌نیازهای <span class="ltr-token" dir="ltr">apk/opkg</span>، آی‌پی روتر و پورت Passwall2 (<span class="ltr-token" dir="ltr">2004</span>) را خودکار تشخیص می‌دهد.
+          </p>
+        </header>
+
+        <div class="install-grid" dir="rtl">
+          <article class="code-card" dir="rtl">
+            <div class="code-card-head">
+              <div>
+                <h3>۱. نصب پنل وب و کنترل سرعت (<span class="ltr-token" dir="ltr">lan-traffic-web</span>)</h3>
+                <p>در صورت ندادن رمز عبور، یک رمز ۱۴ کاراکتری تصادفی تولید و نمایش داده می‌شود.</p>
+              </div>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="cmd-install-web" aria-label="کپی دستور نصب پنل وب">
+                  <span class="copy-icon copy-icon-default" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="9" y="9" width="13" height="13" rx="2"/>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    </svg>
+                  </span>
+                  <span class="copy-icon copy-icon-check" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M20 6 9 17l-5-5"/>
+                    </svg>
+                  </span>
+                  <span class="copy-label">کپی</span>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+            <pre class="code-block" dir="ltr" tabindex="0"><code id="cmd-install-web">scp -O install-lan-traffic-web.sh root@192.168.10.1:/tmp/
+ssh root@192.168.10.1 "sh /tmp/install-lan-traffic-web.sh"</code></pre>
+          </article>
+
+          <article class="code-card" dir="rtl">
+            <div class="code-card-head">
+              <div>
+                <h3>۲. نصب پیش‌نیازهای Python 3 و nftables روی OpenWrt</h3>
+                <p>سازگار با <span class="ltr-token" dir="ltr">apk</span> (OpenWrt 24.10/25.x) و <span class="ltr-token" dir="ltr">opkg</span> (نسخه‌های ۲۲.۰۳/۲۳.۰۵).</p>
+              </div>
+              <span class="copy">
+                <button type="button" class="copy-button" command="--copy" commandfor="cmd-prereqs" aria-label="کپی دستور نصب پیش‌نیازها">
+                  <span class="copy-icon copy-icon-default" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="9" y="9" width="13" height="13" rx="2"/>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    </svg>
+                  </span>
+                  <span class="copy-icon copy-icon-check" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M20 6 9 17l-5-5"/>
+                    </svg>
+                  </span>
+                  <span class="copy-label">کپی</span>
+                </button>
+                <span class="tip" role="status"></span>
+              </span>
+            </div>
+            <pre class="code-block" dir="ltr" tabindex="0"><code id="cmd-prereqs">apk update && apk add python3 python3-sqlite3 python3-ctypes python3-logging python3-urllib python3-email nftables-json arp-scan</code></pre>
+          </article>
+        </div>
+
+        <div class="opensource-banner" dir="rtl">
+          <div class="os-banner-content">
+            <h2>کاملاً متن‌باز (Open Source) و آماده مشارکت</h2>
+            <p>
+              کل کدهای بک‌اند، فرانت‌اند، ربات تلگرام و اسکریپت‌های رفع نشت تحت مجوز <strong>MIT</strong> منتشر شده‌اند. می‌توانید مستقیماً کد را بررسی کنید، روی روتر خود شخصی‌سازی کنید یا در توسعه آن مشارکت داشته باشید.
+            </p>
+          </div>
+          <div class="os-banner-actions">
+            <a href="https://github.com/hshra-1370/openwrt-inspector" class="btn btn-primary btn-lg" target="_blank" rel="noopener noreferrer">مشاهده سورس در GitHub</a>
+            <a href="https://github.com/hshra-1370/openwrt-inspector/blob/main/README.md" class="btn btn-secondary btn-lg" target="_blank" rel="noopener noreferrer">مطالعه مستندات کامل</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer" dir="rtl">
+    <div class="container footer-inner">
+      <p>
+        <strong>OpenWrt Inspector</strong> — منتشرشده به‌صورت متن‌باز تحت مجوز MIT
+      </p>
+      <p class="footer-links">
+        <a href="https://github.com/hshra-1370/openwrt-inspector" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://github.com/hshra-1370/openwrt-inspector/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a>
+      </p>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
