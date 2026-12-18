@@ -200,11 +200,20 @@ class StateStore:
         with self.lock:
             return dict(self.data.setdefault("known_devices", {}).get(mac, {}))
 
-    def update_device(self, mac: str, info: Dict[str, Any]) -> None:
+    def update_device(
+        self,
+        mac: str,
+        info: Dict[str, Any],
+        clear_keys: Tuple[str, ...] = (),
+    ) -> None:
         with self.lock:
             devices = self.data.setdefault("known_devices", {})
             existing = dict(devices.get(mac, {}))
             changed = False
+            for k in clear_keys:
+                if k in existing:
+                    existing.pop(k, None)
+                    changed = True
             for k, v in info.items():
                 if v in (None, "", "*", [], {}):
                     continue
@@ -214,6 +223,37 @@ class StateStore:
             if changed or mac not in devices:
                 devices[mac] = existing
                 self.save()
+
+    def cleanup_stale_devices(self, identifier: "DeviceIdentifier") -> int:
+        """Remove invalid or OS-conflicting cached ua_model entries from state.json."""
+        cleaned = 0
+        with self.lock:
+            devices = self.data.setdefault("known_devices", {})
+            for mac, info in list(devices.items()):
+                if not isinstance(info, dict) or not info.get("ua_model"):
+                    continue
+                desc = identifier.describe_device(
+                    mac,
+                    hostname=info.get("hostname", ""),
+                    fp=info,
+                    cached=info,
+                )
+                if desc["ua_model"] != info.get("ua_model", ""):
+                    updated = dict(info)
+                    if desc["ua_model"]:
+                        updated["ua_model"] = desc["ua_model"]
+                    else:
+                        updated.pop("ua_model", None)
+                    if desc["model"]:
+                        updated["model"] = desc["model"]
+                    if desc["os_guess"]:
+                        updated["os_guess"] = desc["os_guess"]
+                    updated["id_rank"] = desc["id_rank"]
+                    devices[mac] = updated
+                    cleaned += 1
+            if cleaned:
+                self.save()
+        return cleaned
 
     def set_device_alias(self, mac: str, alias: str) -> bool:
         with self.lock:
@@ -586,6 +626,139 @@ def lookup_android_model(code: str, allow_generic_name: bool = True) -> Tuple[Op
     return None, None
 
 
+_KNOWN_ANDROID_PRETTY_MODELS: Set[str] = set(ANDROID_MODEL_MAP.values())
+
+_UA_NOISE_TOKENS: Set[str] = {
+    "k", "u", "wv", "mobile", "tablet", "tv", "linux", "android", "darwin",
+    "iphone", "ipad", "ipod", "ios", "macintosh", "macos", "windows",
+    "unknown", "generic", "sdk", "emulator", "localhost", "null", "none",
+    "undefined", "build", "rel", "release", "arm", "arm64", "arm64-v8a",
+    "armeabi", "armeabi-v7a", "x86", "x86_64", "mips", "dalvik", "okhttp",
+}
+
+
+def _os_family(os_name: str) -> str:
+    """Map an OS label to its coarse family ('apple', 'windows', 'android', or '')."""
+    s = (os_name or "").strip().lower()
+    if not s:
+        return ""
+    if s.startswith("apple") or s == "macos":
+        return "apple"
+    if s.startswith("windows"):
+        return "windows"
+    if s.startswith("android"):
+        return "android"
+    return ""
+
+
+def is_valid_android_ua_model(raw_model: str) -> bool:
+    """Validate an unmapped Android HTTP User-Agent model token and reject random/noise IDs."""
+    if not raw_model:
+        return False
+    m = raw_model.strip()
+    if len(m) < 3 or len(m) > 48:
+        return False
+    low = m.lower()
+    if low in _UA_NOISE_TOKENS:
+        return False
+    if any(bad in low for bad in ("linux", "android", "iphone", "ipad", "windows", "darwin", "cfnetwork", "http", "build/")):
+        return False
+    if re.match(r"^[a-z]{2}(?:[-_][A-Za-z]{2,4})?$", m):
+        return False
+    if re.match(r"^\d+(?:[xX×]\d+)?$", m):
+        return False
+    if re.match(r"^[0-9a-fA-F]{8,}$", m):
+        return False
+    if any(ch in m for ch in ("=", ";", "{", "}", "<", ">", "\\", "\"", "'", "|")):
+        return False
+    if "/" in m and not re.match(r"^[A-Za-z0-9][A-Za-z0-9 _-]{1,24}/[A-Za-z0-9_-]{1,8}$", m):
+        return False
+
+    if " " in m:
+        tokens = [t.strip("()[]") for t in m.split() if t.strip("()[]")]
+        if not tokens or all(t.lower() in _UA_NOISE_TOKENS or t.isdigit() for t in tokens):
+            return False
+        for t in tokens:
+            if re.match(r"^[A-Za-z0-9]{6,}$", t) and re.search(r"[a-z]", t) and re.search(r"[A-Z]", t) and re.search(r"\d", t):
+                if not re.match(r"^(?:[A-Z][a-z]+|[A-Z]{2,5})\d+[A-Za-z0-9]{0,3}$", t):
+                    return False
+        return bool(re.search(r"[A-Za-z]{2}", m))
+
+    if "-" in m or "_" in m:
+        if not re.search(r"\d", m) or re.match(r"^[a-z]", m):
+            return False
+        return bool(re.match(r"^[A-Z0-9][A-Za-z0-9_-]{2,24}$", m))
+
+    # Structured single-token model codes (e.g. V2244, A063, X6833B, LE2123, CK7n, 23043RP34G, Pixel8Pro)
+    if re.match(r"^[A-Z]{1,5}\d{2,6}[A-Z0-9]{0,5}[a-z]?$", m):
+        return True
+    if re.match(r"^[A-Z]{2,4}\d{1,2}[a-z]?$", m):
+        return True
+    if re.match(r"^\d{4,7}[A-Z]{1,5}\d{0,2}[A-Z]{0,2}$", m):
+        return True
+    if re.match(r"^[A-Z][a-z]{2,10}(?:[A-Z][a-z]{2,10})?\d{1,3}[A-Za-z0-9]{0,6}$", m):
+        return True
+    return False
+
+
+def _is_known_or_valid_android_model(model: str) -> bool:
+    if not model:
+        return False
+    if model in _KNOWN_ANDROID_PRETTY_MODELS:
+        return True
+    if re.match(r"^(?:Samsung|Xiaomi / Redmi / POCO|OPPO|Realme) \(.+\)$", model):
+        return True
+    pretty, _ = lookup_android_model(model)
+    if pretty:
+        return True
+    return is_valid_android_ua_model(model)
+
+
+def resolve_os_context(
+    hostname: str = "",
+    open_ports: Any = (),
+    dhcp_vci: str = "",
+    dhcp_prl: str = "",
+    dhcp_max_msg: Optional[int] = None,
+    stored_os: str = "",
+    ua_os: str = "",
+    ua_model: str = "",
+) -> Tuple[str, str]:
+    """Resolve consistent (os_guess, ua_model), letting OS-stack clues override spoofed HTTP-UA."""
+    ports = open_ports or ()
+    is_ios_port = 62078 in ports
+    dhcp_os = classify_dhcp_fingerprint(vci=dhcp_vci, prl=dhcp_prl, max_msg=dhcp_max_msg)
+
+    if dhcp_os == "Apple iOS / macOS" and stored_os == "Apple iOS":
+        stack_os = "Apple iOS"
+    else:
+        stack_os = dhcp_os or stored_os
+
+    if is_ios_port and (_os_family(stack_os) != "apple" or stack_os == "Apple iOS / macOS"):
+        stack_os = "Apple iOS"
+
+    hlow = (hostname or "").strip().lower()
+    if hlow in ("iphone", "ipad") or hlow.startswith(("iphone", "ipad")):
+        if _os_family(stack_os) != "apple" or stack_os == "Apple iOS / macOS":
+            stack_os = "Apple iOS"
+    elif hlow.startswith(("macbook", "imac", "mac-mini", "macmini", "mac-studio", "macstudio", "mac-pro", "macpro")):
+        if _os_family(stack_os) != "apple":
+            stack_os = "macOS"
+    elif hlow.startswith(("desktop-", "laptop-")) and _os_family(stack_os) != "windows":
+        stack_os = "Windows PC"
+
+    clean_ua_model = ua_model if _is_known_or_valid_android_model(ua_model) else ""
+    stack_fam = _os_family(stack_os)
+    ua_fam = _os_family(ua_os)
+
+    if stack_fam and ua_fam and stack_fam != ua_fam:
+        ua_os = ""
+    if stack_fam in ("apple", "windows") or _os_family(ua_os) in ("apple", "windows"):
+        clean_ua_model = ""
+
+    return (ua_os or stack_os), clean_ua_model
+
+
 # ---------------------------------------------------------------------------
 # Kernel BPF Assembler + Passive LAN Sniffer (br-lan)
 # ---------------------------------------------------------------------------
@@ -747,6 +920,17 @@ class FingerprintStore:
                 if info.get(key):
                     entry[key] = info[key]
             if entry:
+                _os, clean_ua = resolve_os_context(
+                    hostname=entry.get("hostname", ""),
+                    open_ports=entry.get("open_ports") or (),
+                    dhcp_vci=entry.get("dhcp_vendor_class", ""),
+                    dhcp_prl=entry.get("dhcp_prl", ""),
+                    stored_os=entry.get("os_guess", ""),
+                    ua_os=entry.get("ua_os", ""),
+                    ua_model=entry.get("ua_model", ""),
+                )
+                if not clean_ua:
+                    entry.pop("ua_model", None)
                 self.data[mac] = entry
             if info.get("ip"):
                 self.ip_to_mac[info["ip"]] = mac
@@ -771,6 +955,25 @@ class FingerprintStore:
         changed = False
         with self.lock:
             cur = self.data.setdefault(mac, {})
+            cur_stack_os, _ = resolve_os_context(
+                hostname=cur.get("hostname", ""),
+                open_ports=cur.get("open_ports") or (),
+                dhcp_vci=cur.get("dhcp_vendor_class", ""),
+                dhcp_prl=cur.get("dhcp_prl", ""),
+                dhcp_max_msg=cur.get("dhcp_max_msg"),
+                stored_os=cur.get("os_guess", ""),
+            )
+            upd_stack_os, _ = resolve_os_context(
+                hostname=updates.get("hostname", ""),
+                open_ports=updates.get("open_ports") or (),
+                dhcp_vci=updates.get("dhcp_vendor_class", ""),
+                dhcp_prl=updates.get("dhcp_prl", ""),
+                dhcp_max_msg=updates.get("dhcp_max_msg"),
+                stored_os=updates.get("os_guess", ""),
+            )
+            auth_fam = _os_family(upd_stack_os) or _os_family(cur_stack_os)
+            upd_ua_fam = _os_family(updates.get("ua_os", ""))
+
             for k, v in updates.items():
                 if v in (None, "", [], {}):
                     continue
@@ -779,9 +982,27 @@ class FingerprintStore:
                     for b, score in v.items():
                         hits[b] = max(hits.get(b, 0), score)
                     continue
+                if k == "ua_os" and auth_fam and upd_ua_fam and upd_ua_fam != auth_fam:
+                    continue
+                if k == "ua_model":
+                    if auth_fam in ("apple", "windows") or upd_ua_fam in ("apple", "windows"):
+                        continue
+                    if not _is_known_or_valid_android_model(str(v)):
+                        continue
                 if cur.get(k) != v:
                     cur[k] = v
                     changed = True
+
+            # Purge previously captured Android HTTP-UA artifacts once Apple/Windows is confirmed
+            final_fam = auth_fam or upd_ua_fam
+            if final_fam in ("apple", "windows"):
+                if "ua_model" in cur:
+                    cur.pop("ua_model", None)
+                    changed = True
+                if cur.get("ua_os") and _os_family(cur["ua_os"]) != final_fam:
+                    cur.pop("ua_os", None)
+                    changed = True
+
             if updates.get("ip"):
                 self.ip_to_mac[updates["ip"]] = mac
         return changed
@@ -1044,7 +1265,7 @@ def parse_http_user_agent(payload: bytes) -> Dict[str, str]:
         return out
 
     # Android Dalvik / Chrome / OkHttp model pattern: Android 13; SM-A546E Build/...
-    m_and = re.search(r"Android\s+([\d.]+)\s*;\s*(?:U\s*;\s*)?(?:[a-z]{2}(?:-[A-Za-z]{2,4})?\s*;\s*)?([^;\)]+?)(?:\s+Build/|;|\))", ua)
+    m_and = re.search(r"Android\s+([\d.]+)\s*;\s*(?:U\s*;\s*)?(?:[a-z]{2}(?:[-_][A-Za-z]{2,4})?\s*;\s*)?([^;\)]+?)(?:\s+Build/|;|\))", ua)
     if m_and:
         ver = m_and.group(1).strip()
         raw_model = m_and.group(2).strip()
@@ -1052,7 +1273,7 @@ def parse_http_user_agent(payload: bytes) -> Dict[str, str]:
         pretty, _brand = lookup_android_model(raw_model)
         if pretty:
             out["ua_model"] = pretty
-        elif raw_model and raw_model.upper() != "K" and len(raw_model) >= 3 and "linux" not in raw_model.lower():
+        elif is_valid_android_ua_model(raw_model):
             out["ua_model"] = raw_model
     elif "Dalvik/" in ua or "Android" in ua:
         out["ua_os"] = "Android"
@@ -1609,15 +1830,23 @@ class DeviceIdentifier:
         inferred_brand = self.infer_brand_from_hostname(host)
 
         # Evidence from fingerprints (merged with cached)
-        os_guess = fp.get("ua_os") or fp.get("os_guess") or cached.get("os_guess", "")
+        open_ports: List[int] = fp.get("open_ports") or cached.get("open_ports") or []
+        os_guess, ua_model = resolve_os_context(
+            hostname=host,
+            open_ports=open_ports,
+            dhcp_vci=fp.get("dhcp_vendor_class") or cached.get("dhcp_vendor_class", ""),
+            dhcp_prl=fp.get("dhcp_prl") or cached.get("dhcp_prl", ""),
+            dhcp_max_msg=fp.get("dhcp_max_msg"),
+            stored_os=fp.get("os_guess") or cached.get("os_guess", ""),
+            ua_os=fp.get("ua_os", ""),
+            ua_model=fp.get("ua_model") or cached.get("ua_model", ""),
+        )
         dns_brand = fp.get("dns_brand") or cached.get("dns_brand", "")
         dns_hint = fp.get("dns_hint") or cached.get("dns_hint", "")
         mdns_model = fp.get("mdns_model") or cached.get("mdns_model", "")
-        ua_model = fp.get("ua_model") or cached.get("ua_model", "")
         ssdp_model = fp.get("ssdp_model") or cached.get("ssdp_model", "")
         ssdp_mfr = fp.get("ssdp_manufacturer") or cached.get("ssdp_manufacturer", "")
         ssdp_friendly = fp.get("ssdp_friendly") or cached.get("ssdp_friendly", "")
-        open_ports: List[int] = fp.get("open_ports") or cached.get("open_ports") or []
 
         # Port-based hints
         port_hint = ""
@@ -2101,7 +2330,8 @@ class NetworkDeviceMonitor:
         }
         if touch_last_seen:
             payload["last_seen"] = self.clock.now_str()
-        self.state.update_device(mac, payload)
+        clear_keys = ("ua_model",) if not dev.get("ua_model") else ()
+        self.state.update_device(mac, payload, clear_keys=clear_keys)
 
     def _format_connect_msg(self, dev: Dict[str, Any]) -> str:
         model = html.escape(dev.get("model") or "دستگاه ناشناس")
@@ -2338,6 +2568,9 @@ class RouterBotService:
             oui_candidates.append(Path(config["oui_path"]))
         oui_candidates.extend([Path("/usr/share/arp-scan/ieee-oui.txt"), BASE_DIR / "oui.tsv"])
         self.identifier = DeviceIdentifier(oui_candidates)
+        cleaned = self.state.cleanup_stale_devices(self.identifier)
+        if cleaned:
+            logger.info("Cleaned %d stale/conflicting ua_model entries from state.json.", cleaned)
         self.fingerprints = FingerprintStore(self.state)
         self.prober = ActiveProber(self.fingerprints)
         self.sniffer = PassiveSniffer(
